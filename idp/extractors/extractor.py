@@ -119,6 +119,7 @@ class PDFExtractor(BaseExtractor):
 		ocr_results = None
 		tables: list[list[list[str]]] = []
 		confidence: float | None = None
+		pages_read: int | None = None
 
 		# Phase 28 G3 — vision-gating heuristic: escalate to OCR only when
 		# the pypdf extract is below the configured char threshold OR has
@@ -156,11 +157,12 @@ class PDFExtractor(BaseExtractor):
 					tables = all_tables
 					confidence = sum(confidences) / len(confidences) if confidences else None
 		elif is_scanned:
-			from idp.extractors.llm_vision import read_pages
+			from idp.extractors import llm_vision
 
 			logger.info(f"PDF appears scanned, reading it with the configured model | file={file_url}")
-			text = read_pages(file_path)
-			confidence = 0.85
+			# A model read has no measured confidence. Leave it None, as for a
+			# text layer, rather than report a number nobody measured.
+			text, pages_read, page_count = llm_vision.read_pages_meta(file_path)
 		else:
 			# The page already has a text layer. It is not sent to the model.
 			pass
@@ -173,6 +175,7 @@ class PDFExtractor(BaseExtractor):
 				"file_name": os.path.basename(file_path),
 				"mime_type": "application/pdf",
 				"page_count": page_count,
+				"pages_read": pages_read,
 				"is_scanned": is_scanned,
 			},
 			ocr_results=ocr_results,
@@ -244,19 +247,20 @@ class ImageExtractor(BaseExtractor):
 	def extract(self, file_path: str, **kwargs) -> ExtractionResult:
 		lang = kwargs.get("lang", "en")
 		if _ocr_engine_preference() != "paddle":
-			from idp.extractors.llm_vision import read_pages
+			from idp.extractors import llm_vision
 
-			text = read_pages(file_path)
+			text, pages_read, page_count = llm_vision.read_pages_meta(file_path)
 			return ExtractionResult(
 				content_type="image",
 				text=text,
 				metadata={
 					"file_name": os.path.basename(file_path),
 					"mime_type": kwargs.get("mime_type", "image/png"),
-					"page_count": 1,
+					"page_count": page_count,
+					"pages_read": pages_read,
 					"reader": "llm",
 				},
-				confidence=0.85,
+				confidence=None,
 			)
 
 		from idp.ocr.engine import extract_table, extract_text_isolated, preprocess_image

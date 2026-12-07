@@ -193,13 +193,20 @@ def extract_content(file_url: str, lang: str = "en") -> ExtractionResult:
 						file_url,
 						exc,
 					)
-					from idp.extractors.llm_vision import read_pages
+					from idp.extractors import llm_vision
 
+					text, pages_read, page_count = llm_vision.read_pages_meta(abs_path)
 					return ExtractionResult(
 						content_type="image",
-						text=read_pages(abs_path),
-						metadata={"file_name": os.path.basename(abs_path), "mime_type": mime_type, "reader": "llm"},
-						confidence=0.85,
+						text=text,
+						metadata={
+							"file_name": os.path.basename(abs_path),
+							"mime_type": mime_type,
+							"reader": "llm",
+							"page_count": page_count,
+							"pages_read": pages_read,
+						},
+						confidence=None,
 					)
 				raise
 

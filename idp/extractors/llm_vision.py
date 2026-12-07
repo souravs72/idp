@@ -31,6 +31,16 @@ _LONG_EDGE = 2048
 
 def read_pages(file_path: str) -> str:
 	"""Transcribe a PDF or image. Raises when no cloud model is configured."""
+	return read_pages_meta(file_path)[0]
+
+
+def read_pages_meta(file_path: str) -> tuple[str, int, int]:
+	"""Transcribe a PDF or image and say how much of it was read.
+
+	Returns (text, pages_read, page_count). pages_read is below page_count
+	when the file has more than _MAX_PAGES pages, so callers can tell the
+	clerk that lines on later pages are missing.
+	"""
 	from idp.core.exceptions import ExtractionError
 
 	client = _vision_client()
@@ -40,7 +50,7 @@ def read_pages(file_path: str) -> str:
 			"A scanned page is read by that model."
 		)
 
-	pages = _page_images(file_path)
+	pages, page_count = _page_images(file_path)
 	if not pages:
 		raise ExtractionError("The page could not be rendered for reading.")
 
@@ -55,7 +65,7 @@ def read_pages(file_path: str) -> str:
 	body = "\n\n".join(parts).strip()
 	if not body:
 		raise ExtractionError("The model returned no text for this page.")
-	return body
+	return body, len(pages), page_count
 
 
 def image_content(provider, image_path: str, prompt: str) -> list[dict]:
@@ -107,13 +117,14 @@ def _vision_client():
 	return client
 
 
-def _page_images(file_path: str) -> list[tuple[int, str]]:
+def _page_images(file_path: str) -> tuple[list[tuple[int, str]], int]:
+	"""Rendered pages to read, and the number of pages in the file."""
 	if file_path.lower().endswith(".pdf"):
 		return _render_pdf(file_path)
-	return [(1, file_path)]
+	return [(1, file_path)], 1
 
 
-def _render_pdf(file_path: str) -> list[tuple[int, str]]:
+def _render_pdf(file_path: str) -> tuple[list[tuple[int, str]], int]:
 	"""Render pages with pypdfium2, installed with the app via pyproject.toml."""
 	from idp.core.exceptions import ExtractionError
 
@@ -127,8 +138,9 @@ def _render_pdf(file_path: str) -> list[tuple[int, str]]:
 	pdf = pdfium.PdfDocument(file_path)
 	folder = tempfile.mkdtemp(prefix="idp-vision-")
 	pages: list[tuple[int, str]] = []
+	total = len(pdf)
 	try:
-		count = min(len(pdf), _MAX_PAGES)
+		count = min(total, _MAX_PAGES)
 		for index in range(count):
 			page = pdf[index]
 			bitmap = page.render(scale=200 / 72)
@@ -145,7 +157,7 @@ def _render_pdf(file_path: str) -> list[tuple[int, str]]:
 		raise
 	finally:
 		pdf.close()
-	return pages
+	return pages, total
 
 
 def _read_page(client, image_path: str) -> str:
