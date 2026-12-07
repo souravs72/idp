@@ -613,11 +613,29 @@ class FieldMapper:
 	# Label-value parsing
 	# ==================================================================
 
+	# A real form/invoice label ("Bill To", "HSN Code #", "P.O.Date#") is a
+	# couple of words. Layout-mode PDF text keeps each line's *visual* row
+	# position, so two unrelated columns that happen to sit at the same
+	# height on the page — a paragraph of boilerplate on the left, a
+	# "SUBTOTAL  271,000.00" summary row on the right — land on one text
+	# line, wide whitespace gap and all. That whitespace gap is
+	# indistinguishable from a real label/value column gutter, so without
+	# this guard a sentence fragment like "...subject to UAE VAT at the"
+	# gets treated as a label, matches the "vat" keyword, and overwrites
+	# ``taxes_and_charges`` with the unrelated "SUBTOTAL ... " value next
+	# to it. Real labels don't run this long, so we cap it.
+	_MAX_LABEL_WORDS = 6
+
+	def _looks_like_label(self, candidate: str) -> bool:
+		return 0 < len(candidate.split()) <= self._MAX_LABEL_WORDS
+
 	def _parse_label_value_pairs(self, text: str) -> list[tuple[str, str]]:
 		"""Extract ``(label, value)`` pairs from freeform text.
 
 		Looks for patterns like ``Label: Value`` or ``Label  Value``
-		separated by colons, tabs, or multiple spaces.
+		separated by colons, tabs, or multiple spaces. A candidate label
+		that reads like a sentence fragment rather than a form label is
+		rejected — see :meth:`_looks_like_label`.
 		"""
 		pairs: list[tuple[str, str]] = []
 		for line in text.splitlines():
@@ -630,7 +648,7 @@ class FieldMapper:
 				parts = line.split(":", 1)
 				label = parts[0].strip()
 				value = parts[1].strip()
-				if label and value:
+				if label and value and self._looks_like_label(label):
 					pairs.append((label, value))
 					continue
 
@@ -639,14 +657,16 @@ class FieldMapper:
 				parts = line.split("\t", 1)
 				label = parts[0].strip()
 				value = parts[1].strip()
-				if label and value:
+				if label and value and self._looks_like_label(label):
 					pairs.append((label, value))
 					continue
 
 			# Try multiple spaces (≥ 3)
 			match = re.match(r"^(.+?)\s{3,}(.+)$", line)
 			if match:
-				pairs.append((match.group(1).strip(), match.group(2).strip()))
+				label = match.group(1).strip()
+				if self._looks_like_label(label):
+					pairs.append((label, match.group(2).strip()))
 
 		return pairs
 

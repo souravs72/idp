@@ -2,7 +2,8 @@
 # For license information, please see license.txt
 
 app_name = "idp"
-app_title = "Intelligent Document Processing"
+app_title = "IDP"
+app_logo_url = "/assets/idp/images/app-icon.png"
 app_publisher = "Sanjay Kumar"
 app_description = "The IDP subsystem extracts structured data from uploaded documents and creates ERPNext records from the extracted data."
 app_email = "sanjay.kumar001@gmail.com"
@@ -17,8 +18,8 @@ required_apps = ["frappe", "erpnext"]
 add_to_apps_screen = [
 	{
 		"name": "idp",
-		"logo": "/assets/idp/logo.png",
-		"title": "Intelligent Document Processing",
+		"logo": "/assets/idp/images/app-icon.png",
+		"title": "IDP",
 		"route": "/idp",
 		"has_permission": "idp.api.permissions.has_app_permission",
 	}
